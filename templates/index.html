@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spam Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0c0c0f;
+    --surface:  #141418;
+    --border:   #232330;
+    --spam:     #ff4545;
+    --ham:      #00e5a0;
+    --accent:   #7c6aff;
+    --text:     #e8e8f0;
+    --muted:    #6b6b80;
+    --glow-s:   rgba(255,69,69,.18);
+    --glow-h:   rgba(0,229,160,.15);
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 48px 20px 80px;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0;
+  }
+
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 48px 48px;
+    opacity: .35;
+    pointer-events: none; z-index: 0;
+  }
+
+  .wrap { position: relative; z-index: 1; width: 100%; max-width: 760px; }
+
+  header { text-align: center; margin-bottom: 52px; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--accent); border: 1px solid var(--accent);
+    padding: 4px 14px; border-radius: 999px;
+    margin-bottom: 20px;
+    animation: fadeUp .5s ease both;
+  }
+
+  .badge span { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s infinite; }
+
+  h1 {
+    font-size: clamp(2.4rem, 6vw, 4rem);
+    font-weight: 800; letter-spacing: -.03em;
+    line-height: 1.05;
+    animation: fadeUp .55s .08s ease both;
+  }
+
+  h1 em { font-style: normal; color: var(--accent); }
+
+  .sub {
+    margin-top: 12px; color: var(--muted);
+    font-size: .95rem; font-weight: 400;
+    animation: fadeUp .55s .16s ease both;
+  }
+
+  .stats {
+    display: flex; justify-content: center; gap: 36px;
+    margin-top: 28px; flex-wrap: wrap;
+    animation: fadeUp .55s .24s ease both;
+  }
+
+  .stat { text-align: center; }
+  .stat-val { font-size: 1.5rem; font-weight: 700; color: var(--ham); display: block; }
+  .stat-lbl { font-family: 'JetBrains Mono', monospace; font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    animation: fadeUp .55s .32s ease both;
+  }
+
+  .field-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .72rem; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 10px; display: block;
+  }
+
+  textarea {
+    width: 100%; height: 180px;
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; resize: vertical;
+    font-family: 'JetBrains Mono', monospace; font-size: .9rem;
+    line-height: 1.6; outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+
+  textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(124,106,255,.15);
+  }
+
+  textarea::placeholder { color: var(--muted); }
+
+  .actions { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 12px 22px; border-radius: 10px;
+    font-family: 'Syne', sans-serif; font-size: .9rem; font-weight: 600;
+    cursor: pointer; border: none; transition: all .2s; flex-shrink: 0;
+  }
+
+  .btn-primary {
+    background: var(--accent); color: #fff; flex: 1; justify-content: center;
+  }
+
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.15); transform: translateY(-1px); }
+  .btn-primary:active:not(:disabled) { transform: translateY(0); }
+  .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+
+  .btn-outline {
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--border);
+  }
+
+  .btn-outline:hover { border-color: var(--muted); color: var(--text); }
+
+  .btn-spam-sample { color: var(--spam); border-color: rgba(255,69,69,.3); }
+  .btn-spam-sample:hover { border-color: var(--spam); color: var(--spam); background: rgba(255,69,69,.06); }
+
+  .btn-ham-sample { color: var(--ham); border-color: rgba(0,229,160,.3); }
+  .btn-ham-sample:hover { border-color: var(--ham); color: var(--ham); background: rgba(0,229,160,.06); }
+
+  #result {
+    margin-top: 28px;
+    border-radius: 14px;
+    padding: 28px;
+    display: none;
+    border: 1px solid transparent;
+    transition: all .3s ease;
+  }
+
+  #result.spam {
+    background: rgba(255,69,69,.07);
+    border-color: rgba(255,69,69,.3);
+    box-shadow: 0 0 40px var(--glow-s);
+  }
+
+  #result.ham {
+    background: rgba(0,229,160,.07);
+    border-color: rgba(0,229,160,.3);
+    box-shadow: 0 0 40px var(--glow-h);
+  }
+
+  .result-top { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+
+  .result-icon {
+    width: 52px; height: 52px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.6rem; flex-shrink: 0;
+  }
+
+  .spam .result-icon { background: rgba(255,69,69,.15); }
+  .ham  .result-icon { background: rgba(0,229,160,.12); }
+
+  .result-label {
+    font-size: 1.8rem; font-weight: 800; letter-spacing: -.02em;
+    line-height: 1;
+  }
+
+  .spam .result-label { color: var(--spam); }
+  .ham  .result-label { color: var(--ham); }
+
+  .result-conf {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .8rem; color: var(--muted); margin-top: 4px;
+  }
+
+  .bars { display: flex; flex-direction: column; gap: 12px; }
+
+  .bar-row { display: flex; align-items: center; gap: 12px; }
+
+  .bar-name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .75rem; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); width: 38px; flex-shrink: 0; text-align: right;
+  }
+
+  .bar-track {
+    flex: 1; height: 8px; background: var(--border); border-radius: 99px; overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%; border-radius: 99px;
+    transition: width .7s cubic-bezier(.16,1,.3,1);
+    width: 0%;
+  }
+
+  .bar-spam .bar-fill { background: var(--spam); }
+  .bar-ham  .bar-fill { background: var(--ham); }
+
+  .bar-pct {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .78rem; font-weight: 500;
+    width: 44px; flex-shrink: 0;
+  }
+
+  .bar-spam .bar-pct { color: var(--spam); }
+  .bar-ham  .bar-pct { color: var(--ham); }
+
+  .spinner {
+    display: none; align-items: center; justify-content: center;
+    gap: 10px; margin-top: 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .8rem; color: var(--muted);
+  }
+
+  .spinner.active { display: flex; }
+
+  .dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+    animation: bounce 1.2s infinite ease-in-out;
+  }
+  .dot:nth-child(2) { animation-delay: .2s; }
+  .dot:nth-child(3) { animation-delay: .4s; }
+
+  .error-box {
+    display: none; margin-top: 20px;
+    background: rgba(255,69,69,.07);
+    border: 1px solid rgba(255,69,69,.3);
+    border-radius: 10px; padding: 14px 18px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .82rem; color: var(--spam);
+  }
+
+  footer {
+    margin-top: 48px; text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .72rem; color: var(--muted);
+    animation: fadeUp .55s .4s ease both;
+  }
+
+  footer a { color: var(--accent); text-decoration: none; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; } 50% { opacity: .3; }
+  }
+
+  @keyframes bounce {
+    0%, 80%, 100% { transform: translateY(0); }
+    40%           { transform: translateY(-6px); }
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="badge"><span></span> ML-Powered · Voting Ensemble</div>
+    <h1>Is your email<br/><em>spam</em> or ham?</h1>
+    <p class="sub">Hybrid BOW + TF-IDF · 10,000 features · Instant classification</p>
+    <div class="stats">
+      <div class="stat"><span class="stat-val">98.56%</span><span class="stat-lbl">Accuracy</span></div>
+      <div class="stat"><span class="stat-val">98.83%</span><span class="stat-lbl">Precision</span></div>
+      <div class="stat"><span class="stat-val">94.41%</span><span class="stat-lbl">F1 Score</span></div>
+    </div>
+  </header>
+
+  <div class="card">
+    <label class="field-label" for="emailInput">✉ Paste email content</label>
+    <textarea
+      id="emailInput"
+      placeholder="Paste any email text here — subject line, body, anything you want to classify..."
+    ></textarea>
+
+    <div class="actions">
+      <button class="btn btn-primary" onclick="classify()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        Analyze Email
+      </button>
+      <button class="btn btn-outline btn-spam-sample" onclick="loadSample('spam')">⚠ Spam Sample</button>
+      <button class="btn btn-outline btn-ham-sample" onclick="loadSample('ham')">✓ Ham Sample</button>
+      <button class="btn btn-outline" onclick="clearAll()">Clear</button>
+    </div>
+
+    <div class="spinner" id="spinner">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      Analyzing…
+    </div>
+
+    <div class="error-box" id="errorBox"></div>
+
+    <div id="result">
+      <div class="result-top">
+        <div class="result-icon" id="resultIcon"></div>
+        <div>
+          <div class="result-label" id="resultLabel"></div>
+          <div class="result-conf" id="resultConf"></div>
+        </div>
+      </div>
+      <div class="bars">
+        <div class="bar-row bar-spam">
+          <span class="bar-name">SPAM</span>
+          <div class="bar-track"><div class="bar-fill" id="spamBar"></div></div>
+          <span class="bar-pct" id="spamPct"></span>
+        </div>
+        <div class="bar-row bar-ham">
+          <span class="bar-name">HAM</span>
+          <div class="bar-track"><div class="bar-fill" id="hamBar"></div></div>
+          <span class="bar-pct" id="hamPct"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>Served by Flask · Run <code>python app.py</code> then open <code>http://127.0.0.1:5500</code></p>
+  </footer>
+
+</div>
+
+<script>
+  const SAMPLES = {
+    spam: `WINNER!! As a valued network customer you have been selected to receive a £900 prize reward! To claim call 09061701461. Claim code KL341. Valid 12 hours only.`,
+    ham:  `Hey, just checking in — are you free for a quick call this afternoon? I wanted to go over the project timeline before our meeting on Friday. Let me know what works for you.`,
+  };
+
+  function loadSample(type) {
+    document.getElementById('emailInput').value = SAMPLES[type];
+    hideResult();
+  }
+
+  function clearAll() {
+    document.getElementById('emailInput').value = '';
+    hideResult();
+    document.getElementById('errorBox').style.display = 'none';
+  }
+
+  function hideResult() {
+    const r = document.getElementById('result');
+    r.style.display = 'none';
+    r.className = '';
+  }
+
+  async function classify() {
+    const text = document.getElementById('emailInput').value.trim();
+    if (!text) { showError('Please paste some email text first.'); return; }
+
+    hideResult();
+    document.getElementById('errorBox').style.display = 'none';
+
+    const btn = document.querySelector('.btn-primary');
+    btn.disabled = true;
+    document.getElementById('spinner').classList.add('active');
+
+    try {
+      const res = await fetch('/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: text }),
+      });
+
+      const data = await res.json();
+      btn.disabled = false;
+      document.getElementById('spinner').classList.remove('active');
+
+      if (!res.ok || data.error) {
+        showError(data.error || 'Something went wrong. Is the Flask server running?');
+        return;
+      }
+
+      showResult(data);
+    } catch (e) {
+      btn.disabled = false;
+      document.getElementById('spinner').classList.remove('active');
+      showError('Cannot reach the Flask API. Make sure you ran: python app.py');
+    }
+  }
+
+  function showResult(data) {
+    const isSpam = data.prediction === 'SPAM';
+    const result = document.getElementById('result');
+
+    result.className = isSpam ? 'spam' : 'ham';
+    result.style.display = 'block';
+    result.style.animation = 'slideIn .4s ease both';
+
+    document.getElementById('resultIcon').textContent = isSpam ? '🚨' : '✅';
+    document.getElementById('resultLabel').textContent = data.prediction;
+    document.getElementById('resultConf').textContent =
+      `Confidence: ${data.confidence.toFixed(1)}%`;
+
+    setTimeout(() => {
+      document.getElementById('spamBar').style.width = data.spam_probability.toFixed(1) + '%';
+      document.getElementById('hamBar').style.width  = data.ham_probability.toFixed(1) + '%';
+      document.getElementById('spamPct').textContent = data.spam_probability.toFixed(1) + '%';
+      document.getElementById('hamPct').textContent  = data.ham_probability.toFixed(1) + '%';
+    }, 80);
+  }
+
+  function showError(msg) {
+    const box = document.getElementById('errorBox');
+    box.textContent = '⚠ ' + msg;
+    box.style.display = 'block';
+  }
+
+  document.getElementById('emailInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) classify();
+  });
+</script>
+</body>
+</html>
